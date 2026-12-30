@@ -1,0 +1,50 @@
+# Start everything:  docker compose up --build
+services:
+  event-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: event
+      POSTGRES_USER: event
+      POSTGRES_PASSWORD: ${EVENT_DB_PASSWORD:?copy .env.example to .env first}
+    volumes: ["event-data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U event -d event"]
+      interval: 3s
+      retries: 20
+
+  booking-db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: booking
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: ${BOOKING_DB_PASSWORD:?copy .env.example to .env first}
+    volumes: ["booking-data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booking -d booking"]
+      interval: 3s
+      retries: 20
+
+  event-service:
+    build: ./event-service
+    environment:
+      DB_URL: jdbc:postgresql://event-db:5432/event
+      DB_USER: event
+      DB_PASSWORD: ${EVENT_DB_PASSWORD}
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      event-db: { condition: service_healthy }
+
+  booking-service:
+    build: ./booking-service
+    environment:
+      DB_URL: jdbc:postgresql://booking-db:5432/booking
+      DB_USER: booking
+      DB_PASSWORD: ${BOOKING_DB_PASSWORD}
+      EVENT_SERVICE_URL: http://event-service:8081
+    ports: ["127.0.0.1:8082:8082"]
+    depends_on:
+      booking-db: { condition: service_healthy }
+
+volumes:
+  event-data:
+  booking-data:
